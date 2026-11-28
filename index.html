@@ -31,10 +31,6 @@ header p{margin:0 0 14px;opacity:.92;font-size:.86rem}
 .section-picker label,.day-picker label{display:block;margin-bottom:5px;font-size:.76rem;font-weight:600;color:rgba(255,255,255,.92)}
 .section-picker select,.day-picker select{display:block;width:94%;max-width:820px;margin-inline:auto;border:1px solid rgba(104,224,255,.8);border-radius:12px;padding:8px 36px 8px 12px;background:rgba(8,16,34,.72);color:#f3f6ff;font:inherit;font-weight:800;font-size:.88rem;cursor:pointer;outline:none;box-shadow:0 0 12px rgba(31,169,255,.2),inset 0 0 12px rgba(133,74,255,.12)}
 .section-picker select:focus,.day-picker select:focus{border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.25)}
-.sb{border:0;border-radius:12px;padding:8px 3px;font:inherit;font-weight:800;font-size:.82rem;background:rgba(255,255,255,.2);color:#fff;cursor:pointer;transition:.2s;text-align:center}
-.sb small{display:block;font-weight:400;font-size:.66rem;opacity:.9}
-.sb:hover{transform:translateY(-2px)}
-.sb.on{background:#fff;color:#1769e0;transform:scale(1.05);box-shadow:0 6px 16px rgba(0,0,0,.12)}
 .top{display:flex;gap:8px;margin:12px 0 7px;flex-wrap:wrap;align-items:center}
 .chip{border:1px solid rgba(156,171,205,.22);background:linear-gradient(145deg,rgba(34,42,61,.95),rgba(17,23,39,.95));color:var(--text);border-radius:999px;padding:6px 12px;font:inherit;font-size:.8rem;cursor:pointer;transition:.2s;box-shadow:0 4px 12px rgba(0,0,0,.18)}
 .chip:hover{transform:translateY(-2px)}
@@ -140,11 +136,13 @@ header p{margin:0 0 14px;opacity:.92;font-size:.86rem}
 <p class="note">محدث طبقاً للجدول الدراسي المعتمد 2026/2027 — جامعة حلوان التكنولوجية الدولية</p>
 </div>
 <script>
+// أيام الأسبوع: الفهرس 0 = السبت ... 6 = الجمعة (نفس ترتيب DN)
 const DN=["السبت","الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة"],JD=[6,0,1,2,3,4,5],OFF=[1,2,3],CARD_COLORS=["#854cff","#2bd2a0","#e4d24b","#ee65b0","#38a7ff"];
 // بداية الأسبوع الأول: الجمعة 27 نوفمبر 2026 (الأسبوع يبدأ الجمعة وينتهي الخميس)
 const WEEK_ONE_START=Date.UTC(2026,10,27);
 const MS_PER_WEEK=7*24*60*60*1000;
 const SEC_COUNT=14;
+const SEM_WEEKS=15; // عدد أسابيع الترم في ملف التقويم (غيّره لو مختلف)
 
 function getFridayUtc(date=new Date()){
   const daysSinceFriday=(date.getDay()+2)%7;
@@ -166,186 +164,167 @@ const N={
   E:"Entrepreneurship and Creative Thinking — Online",
   L:"English I"
 };
-
 const secSubjName=code=>code==="E"?"Entrepreneurship and Creative Thinking":N[code];
+const taLabel=(code,name)=>code==="L"?"Eng. "+name:"م. "+name;
+const roomLabel=r=>r==="O.L"?"أونلاين (مسجلة)":r;
 
-// محاضرات الفرقة الأولى (سكاشن 1 إلى 14): [يوم, من, لـ, مادة, دكتور, مكان, أقسام_مستهدفة]
-// Lectures: [day, start, end, subject, instructor, room, sections]
-const LEC_ALL = [
-  // Friday (day = 6)
-  [6, 10, 11, "T", "Dr. Nelly Saeed", "G202", [6, 7, 8, 9, 10]],
-  [6, 11, 12, "T", "Dr. Nelly Saeed", "G202", [11, 12, 13, 14]],
-  [6, 14, 15, "D", "Dr. Abeer Hassan", "A-New", [1, 2, 3, 4, 5]],
-  [6, 14, 15, "S", "Dr. Nelly Saeed", "F-Seminar", [11, 12, 13, 14]],
-  [6, 15, 16, "S", "Dr. Nelly Saeed", "A-New", [1, 2, 3, 4, 5]],
-  [6, 15, 16, "D", "Dr. Abeer Hassan", "F-Seminar", [6, 7, 8, 9, 10]],
-  [6, 16, 17, "S", "Dr. Nelly Saeed", "A202", [6, 7, 8, 9, 10]],
-  [6, 16, 17, "D", "Dr. Abeer Hassan", "F-Seminar", [11, 12, 13, 14]],
-  [6, 17, 18, "T", "Dr. Nelly Saeed", "A-New", [1, 2, 3, 4, 5]],
+// الحصة رقم p تبدأ الساعة 8+p (الحصة 1 = 09:00) ومدتها ساعة
+const H=p=>8+p;
+const r=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i);
 
-  // Saturday (day = 0)
-  [0, 9, 10, "M", "Dr. Shaimaa Muhran", "A-NEW", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]],
-
-  // Wednesday (day = 4)
-  [4, 9, 10, "E", "Dr. Naglaa Abdulmohsen", "مسجلة", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]],
-  [4, 15, 16, "L", "Dr. Ahmed Hassan", "A202", [6, 7, 8, 9, 10]],
-  [4, 16, 17, "L", "Dr. Ahmed Hassan", "F-Seminar", [11, 12, 13, 14]],
-  [4, 17, 18, "L", "Dr. Ahmed Hassan", "F-Seminar", [1, 2, 3, 4, 5]],
-
-  // Thursday (day = 5)
-  [5, 9, 10, "P", "Dr. Ahmed Ibrahem", "G204", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]]
+// المحاضرات: [يوم, حصة, مادة, دكتور, مكان, أقسام]
+const LEC_ALL=[
+  // الأربعاء (4)
+  [4,1,"E","Naglaa Abdulmohsen","O.L",r(1,14)],
+  [4,7,"L","Ahmed Hassan","A202",r(6,10)],
+  [4,8,"L","Ahmed Hassan","F-Seminar",r(11,14)],
+  [4,9,"L","Ahmed Hassan","F-Seminar",r(1,5)],
+  // الخميس (5)
+  [5,1,"P","Ahmed Ibrahem","G204",r(1,4)],
+  [5,2,"P","Ahmed Ibrahem","G204",r(5,8)],
+  [5,3,"P","Ahmed Ibrahem","G204",r(9,14)],
+  // الجمعة (6)
+  [6,6,"D","Abeer Hassan","A-New",r(1,5)],
+  [6,7,"D","Abeer Hassan","F-Seminar",r(6,10)],
+  [6,8,"D","Abeer Hassan","F-Seminar",r(11,14)],
+  [6,7,"S","Nelly Saeed","A-New",r(1,5)],
+  [6,8,"S","Nelly Saeed","A202",r(6,10)],
+  [6,6,"S","Nelly Saeed","F-Seminar",r(11,14)],
+  [6,9,"T","Nelly Saeed","A-New",r(1,5)],
+  [6,2,"T","Nelly Saeed","G202",r(6,10)],
+  [6,3,"T","Nelly Saeed","G202",r(11,14)],
+  // السبت (0)
+  [0,1,"M","Shaimaa Muhran","A-NEW",r(1,5)],
+  [0,2,"M","Shaimaa Muhran","A-NEW",r(6,10)],
+  [0,3,"M","Shaimaa Muhran","F-Seminar",r(11,14)]
 ];
 
-// سكاشن الفرقة الأولى (1 إلى 14): [يوم, من, لـ, مادة, معيد, مكان, أسبوع, أقسام_مستهدفة]
-// Section practicals: [day, start, end, subject, instructor, room, week, sections]
-const S_ALL = [
-  // Friday (day = 6)
-  [6, 9, 10, "L", "Eng. Adham", "A202", 0, [10, 11, 12]],
-  [6, 10, 11, "L", "Eng. Adham", "A303", 0, [13, 14]],
-  [6, 10, 11, "D", "Karim Adel", "D104", 0, [14]],
-  [6, 14, 15, "L", "Eng. Adham", "G204", 0, [7, 8, 9]],
-  [6, 14, 15, "D", "Mohamed Hamdy", "G204", 2, [3]],
-  [6, 14, 15, "T", "Karim Adel", "D103", 0, [14]],
-  [6, 15, 16, "S", "Faris", "G202", 1, [14]],
-  [6, 16, 17, "E", "M.Fekry", "A308", 2, [13, 14]],
+// السكاشن: [يوم, حصة, مادة, معيد, مكان, أسبوع(0=الاتنين), أقسام]
+const S_ALL=[
+  // الأربعاء (4)
+  [4,2,"M","Abdulaziz Ahmed","G204",0,[1,3,5]],
+  [4,3,"M","Abdulaziz Ahmed","G202",0,[2,7]],
+  [4,5,"M","Abdulaziz Ahmed","A201",0,[4,6,8]],
+  [4,4,"M","Omnia","A202",1,[14]],
+  [4,5,"M","Omnia","A308",2,[14]],
+  [4,7,"M","Omnia","G207",0,[11,12]],
+  [4,8,"M","Omnia","G207",0,[9,10]],
+  [4,9,"M","Omnia","G202",0,[13]],
+  [4,6,"P","Faris","A202",0,[1,2,6]],
+  [4,8,"P","Faris","A202",0,[3,4,5]],
+  [4,6,"P","Habiba","G202",0,[7,8]],
+  [4,5,"P","Habiba","G107",0,[9]],
+  [4,9,"P","Ahmed","A202",0,[11,12]],
+  [4,6,"P","Ahmed","A308",0,[14]],
+  [4,2,"S","Mahmoud","D102",1,[2]],
+  [4,3,"S","Mahmoud","D102",1,[3]],
+  [4,4,"S","Mahmoud","D101",1,[5]],
+  [4,5,"S","Mahmoud","D102",2,[7]],
+  [4,6,"S","Mahmoud","D104",2,[9]],
+  [4,9,"S","Mahmoud","D104",2,[8]],
+  [4,7,"T","Ahmed","A308",1,[5]],
+  [4,8,"T","Ahmed","A201",1,[6]],
+  [4,8,"T","Walaa Gomaa","D104",2,[8]],
+  [4,8,"T","Walaa Gomaa","D105",1,[8]],
+  [4,2,"T","Walaa Gomaa","G202",2,[9,11]],
+  [4,2,"T","Walaa Gomaa","D105",1,[9]],
+  [4,3,"T","Walaa Gomaa","D105",0,[10]],
+  [4,4,"T","Walaa Gomaa","D105",1,[11]],
+  [4,6,"T","Walaa Gomaa","D105",1,[12]],
+  [4,6,"T","Walaa Gomaa","D103",2,[12]],
 
-  // Saturday (day = 0)
-  [0, 9, 10, "S", "Reem", "D101", 0, [10, 11]],
-  [0, 9, 10, "S", "Faris", "A02", 1, [13]],
-  [0, 10, 11, "S", "Faris", "D103", 1, [12]],
-  [0, 10, 11, "P", "Ahmed", "G105", 1, [13]],
-  [0, 11, 12, "S", "Reem", "D103", 2, [10]],
-  [0, 11, 12, "T", "Ahmed", "A201", 2, [6, 7]],
-  [0, 12, 13, "S", "Reem", "G105 / G201", 0, [11]],
-  [0, 12, 13, "M", "Omnia", "A202", 1, [14]],
-  [0, 13, 14, "P", "Ahmed", "G105", 1, [10]],
-  [0, 13, 14, "D", "Karim Adel", "D103", 0, [13]],
-  [0, 13, 14, "S", "Faris", "D101", 2, [14]],
-  [0, 13, 14, "M", "Omnia", "A308", 2, [14]],
-  [0, 14, 15, "E", "M.Fekry", "G201", 0, [2]],
-  [0, 14, 15, "E", "M.Fekry", "G201", 1, [3]],
-  [0, 14, 15, "E", "M.Fekry", "G201", 2, [8, 9, 10]],
-  [0, 14, 15, "T", "Ahmed", "A308", 2, [4, 5]],
-  [0, 14, 15, "P", "Ahmed", "A308", 0, [14]],
-  [0, 15, 16, "E", "M.Fekry", "A308", 1, [1]],
-  [0, 15, 16, "S", "Faris", "G202", 2, [12, 13]],
-  [0, 15, 16, "T", "Karim Adel", "D103", 0, [13]],
-  [0, 15, 16, "T", "Ahmed", "D101", 1, [4]],
-  [0, 16, 17, "E", "M.Fekry", "A308", 1, [5]],
-  [0, 17, 18, "T", "Ahmed", "D101", 1, [7]],
-  [0, 17, 18, "P", "Ahmed", "F-Sem", 2, [10, 13]],
+  // الخميس (5)
+  [5,1,"D","Mohamed Hamdy","A02",1,[5]],
+  [5,2,"D","Mohamed Hamdy","A02",1,[1]],
+  [5,3,"D","Mohamed Hamdy","A02",1,[2]],
+  [5,4,"D","Mohamed Hamdy","A02",1,[7]],
+  [5,5,"D","Mohamed Hamdy","A02",1,[8]],
+  [5,6,"D","Mohamed Hamdy","A01",1,[6]],
+  [5,7,"D","Mohamed Hamdy","A02",1,[3]],
+  [5,8,"D","Mohamed Hamdy","A02",1,[4]],
+  [5,5,"D","Mohamed Hamdy","G204",2,[5,6]],
+  [5,6,"D","Mohamed Hamdy","G204",2,[3,4]],
+  [5,7,"D","Mohamed Hamdy","G204",2,[1,2]],
+  [5,8,"D","Mohamed Hamdy","G204",2,[7,8]],
+  [5,1,"D","Nadia","A01",1,[9]],
+  [5,2,"D","Nadia","A01",1,[10]],
+  [5,4,"D","Nadia","A01",1,[11]],
+  [5,5,"D","Nadia","A01",1,[12]],
+  [5,5,"D","Nadia","A303",2,[9,10]],
+  [5,6,"D","Nadia","A303",2,[11,12]],
+  [5,6,"S","Mahmoud","F-SEMINAR",2,[1,2]],
+  [5,7,"S","Mahmoud","D102",1,[1]],
+  [5,7,"S","Mahmoud","G205",2,[5,6]],
+  [5,9,"S","Mahmoud","G204",1,[7,8]],
+  [5,5,"S","Mahmoud","D102",1,[6]],
+  [5,6,"S","Mahmoud","D101",1,[4]],
+  [5,8,"S","Mahmoud","A202",2,[3,4]],
+  [5,8,"S","Mahmoud","F-SEMINAR",1,[9]],
+  [5,7,"S","Faris","G202",2,[12,13]],
+  [5,7,"S","Faris","G202",1,[14]],
+  [5,8,"L","Adham","A303",0,[1,2,5]],
+  [5,9,"L","Adham","A-NEW",0,[3,4,6]],
 
-  // Wednesday (day = 4)
-  [4, 10, 11, "M", "Abdulaziz Ahmed", "G204", 0, [1, 3, 5]],
-  [4, 10, 11, "S", "Mahmoud", "D102", 0, [2]],
-  [4, 10, 11, "T", "Walaa Gomaa", "D105 / G202", 0, [9]],
-  [4, 10, 11, "T", "Walaa Gomaa", "G202", 2, [11]],
-  [4, 11, 12, "M", "Abdulaziz Ahmed", "G202", 0, [2, 6, 7]],
-  [4, 11, 12, "S", "Mahmoud", "D102", 1, [3]],
-  [4, 11, 12, "T", "Walaa Gomaa", "D105", 0, [10]],
-  [4, 12, 13, "T", "Reem", "A201", 0, [2]],
-  [4, 12, 13, "T", "Reem", "A201", 0, [3]],
-  [4, 12, 13, "S", "Mahmoud", "D101", 1, [5]],
-  [4, 12, 13, "T", "Walaa Gomaa", "D105", 1, [11]],
-  [4, 13, 14, "T", "Reem", "D105", 0, [1]],
-  [4, 13, 14, "M", "Abdulaziz Ahmed", "A201", 0, [8]],
-  [4, 13, 14, "M", "Abdulaziz Ahmed", "A201", 2, [6]],
-  [4, 13, 14, "S", "Mahmoud", "D102", 1, [6]],
-  [4, 13, 14, "S", "Mahmoud", "D102", 2, [7]],
-  [4, 13, 14, "P", "Habiba", "G107", 0, [9]],
-  [4, 13, 14, "M", "Omnia", "A201", 2, [14]],
-  [4, 14, 15, "P", "Faris", "A202", 0, [1]],
-  [4, 14, 15, "T", "Walaa Gomaa", "D105", 1, [12]],
-  [4, 14, 15, "T", "Walaa Gomaa", "D103", 2, [12]],
-  [4, 14, 15, "E", "M.Fekry", "G201", 1, [6]],
-  [4, 14, 15, "S", "Mahmoud", "F-SEMINAR", 2, [2]],
-  [4, 14, 15, "P", "Faris", "A202", 0, [2]],
-  [4, 14, 15, "P", "Habiba", "G202", 0, [7, 8]],
-  [4, 14, 15, "S", "Mahmoud", "D104", 2, [9]],
-  [4, 14, 15, "T", "Walaa Gomaa", "D105 / D103", 0, [12]],
-  [4, 14, 15, "P", "Ahmed", "A201", 0, [14]],
-  [4, 15, 16, "S", "Mahmoud", "D102", 1, [1]],
-  [4, 15, 16, "S", "Mahmoud", "F-SEMINAR", 2, [1]],
-  [4, 15, 16, "E", "M.Fekry", "A308", 2, [11]],
-  [4, 15, 16, "E", "M.Fekry", "A308", 1, [7]],
-  [4, 15, 16, "T", "Reem", "A201", 0, [2]],
-  [4, 15, 16, "T", "Reem", "A201", 0, [3]],
-  [4, 15, 16, "T", "Ahmed", "D101", 1, [4]],
-  [4, 15, 16, "T", "Ahmed", "A308", 1, [5]],
-  [4, 15, 16, "M", "Omnia", "G207", 0, [11, 12]],
-  [4, 16, 17, "L", "Eng. Adham", "A303", 0, [1, 2]],
-  [4, 16, 17, "P", "Faris", "A202", 0, [3]],
-  [4, 16, 17, "E", "M.Fekry", "A308", 1, [4]],
-  [4, 16, 17, "S", "Mahmoud", "A202", 2, [3, 4]],
-  [4, 16, 17, "T", "Ahmed", "A201", 1, [6]],
-  [4, 16, 17, "T", "Walaa", "D104", 0, [8]],
-  [4, 16, 17, "S", "Mahmoud", "D104", 2, [8]],
-  [4, 16, 17, "M", "Omnia", "G207", 0, [9, 10]],
-  [4, 16, 17, "P", "Ahmed", "A202", 0, [11, 12]],
-  [4, 16, 17, "M", "Omnia", "G202", 0, [13]],
-  [4, 17, 18, "L", "Eng. Adham", "A-NEW", 0, [3, 4]],
-  [4, 17, 18, "S", "Mahmoud", "D104", 2, [7]],
-  [4, 17, 18, "P", "Ahmed", "A202", 0, [11, 12]],
-  [4, 17, 18, "M", "Omnia", "G202", 0, [13, 14]],
+  // الجمعة (6)
+  [6,6,"L","Adham","G204",0,[7,8,9]],
+  [6,1,"L","Adham","A202",0,[10,11,12]],
+  [6,2,"L","Adham","A303",0,[13,14]],
 
-  // Thursday (day = 5)
-  [5, 9, 10, "D", "Nadia", "A01", 1, [9]],
-  [5, 9, 10, "D", "Mohamed Hamdy", "A02", 1, [5]],
-  [5, 10, 11, "D", "Mohamed Hamdy", "A02", 1, [1]],
-  [5, 10, 11, "D", "Mohamed Hamdy", "A02", 1, [10]],
-  [5, 11, 12, "M", "Abdulaziz Ahmed", "G202", 0, [2]],
-  [5, 11, 12, "D", "Mohamed Hamdy", "A02", 1, [2]],
-  [5, 11, 12, "S", "Mahmoud", "D102", 1, [3]],
-  [5, 12, 13, "D", "Nadia", "A01", 1, [11]],
-  [5, 12, 13, "D", "Mohamed Hamdy", "A02", 1, [7]],
-  [5, 13, 14, "D", "Nadia", "A01", 1, [12]],
-  [5, 13, 14, "M", "Abdulaziz Ahmed", "A201", 0, [4]],
-  [5, 13, 14, "D", "Mohamed Hamdy", "A02", 1, [8]],
-  [5, 13, 14, "D", "Nadia", "A303", 2, [9, 10]],
-  [5, 13, 14, "D", "Mohamed Hamdy", "G204", 2, [5, 6]],
-  [5, 13, 14, "S", "Mahmoud", "D102", 1, [6]],
-  [5, 14, 15, "P", "Faris", "A202", 0, [2, 6]],
-  [5, 14, 15, "D", "Nadia", "A303", 2, [11, 12]],
-  [5, 14, 15, "D", "Mohamed Hamdy", "A01", 1, [6]],
-  [5, 14, 15, "D", "Mohamed Hamdy", "G204", 2, [4]],
-  [5, 14, 15, "S", "Mahmoud", "D101", 1, [4]],
-  [5, 14, 15, "S", "Mahmoud", "F-SEMINAR", 2, [1, 2]],
-  [5, 14, 15, "S", "Mahmoud", "D101", 1, [3]],
-  [5, 14, 15, "D", "Mohamed Hamdy", "G204", 2, [3]],
-  [5, 15, 16, "D", "Mohamed Hamdy", "G204", 2, [1]],
-  [5, 15, 16, "S", "Mahmoud", "D102", 1, [1]],
-  [5, 15, 16, "D", "Mohamed Hamdy", "G204", 2, [2]],
-  [5, 15, 16, "D", "Mohamed Hamdy", "A02", 1, [3]],
-  [5, 15, 16, "M", "Abdulaziz Ahmed", "A-NEW", 0, [7, 8]],
-  [5, 15, 16, "S", "Mahmoud", "G205", 2, [5, 6]],
-  [5, 15, 16, "S", "Faris", "G202", 2, [12, 13]],
-  [5, 15, 16, "S", "Faris", "G202", 1, [14]],
-  [5, 16, 17, "S", "Mahmoud", "A303", 0, [1, 2]],
-  [5, 16, 17, "S", "Mahmoud", "A303", 2, [6]],
-  [5, 16, 17, "P", "Faris", "A202", 0, [4, 5]],
-  [5, 16, 17, "L", "Eng. Adham", "A303", 0, [5]],
-  [5, 16, 17, "D", "Mohamed Hamdy", "A02", 1, [4]],
-  [5, 16, 17, "S", "Mahmoud", "A202", 2, [4]],
-  [5, 16, 17, "D", "Mohamed Hamdy", "G204", 2, [7, 8]],
-  [5, 16, 17, "S", "Mahmoud", "F-SEMINAR", 1, [9]],
-  [5, 17, 18, "S", "Mahmoud Gad", "D104", 2, [8]],
-  [5, 17, 18, "S", "Mahmoud", "G204", 1, [7, 8]],
-  [5, 17, 18, "L", "Eng. Adham", "A-NEW", 0, [6]]
-];
-
-const SUBJ=[
-  ["Applied Physics (الفيزياء التطبيقية)","د. Ahmed Ibrahem",["Faris","Habiba","Ahmed"],"الخميس (09–10: أقسام 1–4 | 10–11: أقسام 5–8 | 11–12: أقسام 9–14) · G204"],
-  ["Information Technology (تكنولوجيا المعلومات)","د. Nelly Saeed",["Reem","Walaa Gomaa","Ahmed","Karim Adel"],"الجمعة (10–11: أقسام 6–10 · G202 | 11–12: أقسام 11–14 · G202 | 05–06: أقسام 1–5 · A-New)"],
-  ["Introduction to Information Systems (مقدمة في نظم المعلومات)","د. Nelly Saeed",["Mahmoud","Faris","Reem"],"الجمعة (02–03: أقسام 11–14 · F-Seminar | 03–04: أقسام 1–5 · A-New | 04–05: أقسام 6–10 · A202)"],
-  ["Database Systems (أنظمة قواعد البيانات)","د. Abeer Hassan",["Mohamed Hamdy","Nadia","Karim Adel"],"الجمعة (02–03: أقسام 1–5 · A-New | 03–04: أقسام 6–10 · F-Seminar | 04–05: أقسام 11–14 · F-Seminar)"],
-  ["Mathematics (الرياضيات)","د. Shaimaa Muhran",["Abdulaziz Ahmed","Omnia"],"السبت (09–10: أقسام 1–5 · A-NEW | 10–11: أقسام 6–10 · A-NEW | 11–12: أقسام 11–14 · F-Seminar)"],
-  ["Entrepreneurship and Creative Thinking (ريادة الأعمال)","د. Naglaa Abdulmohsen",["M.Fekry"],"الأربعاء 09:00–10:00 · مسجلة"],
-  ["English I (اللغة الإنجليزية 1)","د. Ahmed Hassan",["Eng. Adham"],"الجمعة سكاشن Eng. Adham (09–10: أقسام 10–12 · A202 | 10–11: أقسام 13–14 · A303 | 02–03: أقسام 7–9 · G204) · الأربعاء محاضرة (03–06)"]
+  // السبت (0)
+  [0,5,"T","Reem","D105",1,[1]],
+  [0,6,"T","Reem","D105",2,[1]],
+  [0,7,"T","Reem","A201",0,[2,3]],
+  [0,7,"E","M.Fekry","A308",1,[1,7]],
+  [0,6,"E","M.Fekry","G201",1,[2,3,6]],
+  [0,8,"E","M.Fekry","A308",1,[4,5]],
+  [0,6,"E","M.Fekry","G201",2,[8,9,10]],
+  [0,7,"E","M.Fekry","A308",2,[11,12]],
+  [0,8,"E","M.Fekry","A308",2,[13,14]],
+  [0,6,"T","Ahmed","A308",2,[4,5]],
+  [0,7,"T","Ahmed","D101",1,[4]],
+  [0,9,"T","Ahmed","D101",1,[7]],
+  [0,3,"T","Ahmed","A201",2,[6,7]],
+  [0,3,"S","Reem","D103",2,[10]],
+  [0,4,"S","Reem","G105",1,[10]],
+  [0,1,"S","Reem","D101",0,[11]],
+  [0,2,"S","Faris","D103",1,[12]],
+  [0,1,"S","Faris","A02",1,[13]],
+  [0,5,"S","Faris","D101",2,[14]],
+  [0,5,"P","Ahmed","G105",1,[10]],
+  [0,2,"P","Ahmed","G105",1,[13]],
+  [0,9,"P","Ahmed","F-Sem",2,[10,13]],
+  [0,5,"D","Karim Adel","D103",0,[13]],
+  [0,2,"D","Karim Adel","D104",0,[14]],
+  [0,7,"T","Karim Adel","D103",0,[13]],
+  [0,6,"T","Karim Adel","D103",0,[14]]
 ];
 
 const fmt=h=>String(h>12?h-12:h).padStart(2,"0")+":00";
+// تحويل مصفوفة أقسام لنص مختصر: [1,2,3,5] => "1–3، 5"
+const rng=a=>{a=[...a].sort((x,y)=>x-y);const o=[];for(let i=0;i<a.length;){let j=i;while(a[j+1]===a[j]+1)j++;o.push(j>i?a[i]+"–"+a[j]:String(a[i]));i=j+1}return o.join("، ")};
+
+// تبويب المواد بيتولد تلقائياً من نفس البيانات عشان ميحصلش تضارب
+const AR={
+  P:"Applied Physics (الفيزياء التطبيقية)",
+  T:"Information Technology (تكنولوجيا المعلومات)",
+  S:"Introduction to Information Systems (مقدمة في نظم المعلومات)",
+  D:"Database Systems (أنظمة قواعد البيانات)",
+  M:"Mathematics (الرياضيات)",
+  E:"Entrepreneurship and Creative Thinking (ريادة الأعمال)",
+  L:"English I (اللغة الإنجليزية 1)"
+};
+const SUBJ=Object.keys(AR).map(c=>{
+  const ls=LEC_ALL.filter(l=>l[2]===c);
+  const prof="د. "+(ls[0]?ls[0][3]:"");
+  const tas=[...new Set(S_ALL.filter(x=>x[2]===c).map(x=>x[3]))].map(n=>taLabel(c,n));
+  const byDay={};
+  ls.forEach(l=>{(byDay[l[0]]=byDay[l[0]]||[]).push(l)});
+  const when=Object.keys(byDay).map(d=>DN[d]+" ("+byDay[d].map(l=>fmt(H(l[1]))+"–"+fmt(H(l[1])+1)+": أقسام "+rng(l[5])+" · "+roomLabel(l[4])).join(" | ")+")").join(" · ");
+  return [AR[c],prof,tas,when];
+});
+
 let now=new Date(),todayIdx=JD.indexOf(now.getDay()),nowMin=now.getHours()*60+now.getMinutes();
-let sec=1,sel=todayIdx,filter="all",autoWeek=getCurrentWeek(now),week=autoWeek,manualWeekOverride=false,view="s";
+let sec=11,sel=todayIdx,filter="all",autoWeek=getCurrentWeek(now),week=autoWeek,manualWeekOverride=false,view="s";
 try{const v=+localStorage.getItem("sec_y1");if(v>=1&&v<=SEC_COUNT)sec=v}catch(e){}
 const $=id=>document.getElementById(id),list=$("list"),daySelect=$("day");
 const icon=name=>`<svg class="icon icon-${name}" aria-hidden="true"><use href="#icon-${name}"></use></svg>`;
@@ -363,25 +342,27 @@ function syncAutoWeek(date=new Date()){
   return weekChanged;
 }
 
+// رقم الأسبوع الصحيح لليوم الذي يبعد o أيام عن النهارده (الأسبوع بيبدأ الجمعة)
+const weekOf=o=>week===0?0:(manualWeekOverride?week:getCurrentWeek(new Date(now.getFullYear(),now.getMonth(),now.getDate()+o)));
+
 const dayItems=(d,s)=>{
-  const lecs = LEC_ALL.filter(l=>l[0]===d && l[6].includes(s)).map(l=>({
-    s:l[1], e:l[2], t:N[l[3]], ta:l[4], r:l[5], tag:"أسبوعياً", w:0, ty:"lec"
+  const lecs=LEC_ALL.filter(l=>l[0]===d&&l[5].includes(s)).map(l=>({
+    s:H(l[1]),e:H(l[1])+1,t:N[l[2]],ta:"Dr. "+l[3],r:roomLabel(l[4]),tag:"أسبوعياً",w:0,ty:"lec"
   }));
-  const secs = S_ALL.filter(x=>x[0]===d&&x[7].includes(s)).map(x=>({
-    s:x[1], e:x[2], t:secSubjName(x[3]), ta:x[4].startsWith("Eng.")?x[4]:"م. "+x[4], r:x[5],
-    tag:x[6]===0?"أسبوع 1 و 2":`أسبوع ${x[6]}`, w:x[6], ty:"sec"
+  const secs=S_ALL.filter(x=>x[0]===d&&x[6].includes(s)).map(x=>({
+    s:H(x[1]),e:H(x[1])+1,t:secSubjName(x[2]),ta:taLabel(x[2],x[3]),r:x[4],
+    tag:x[5]===0?"أسبوع 1 و 2":`أسبوع ${x[5]}`,w:x[5],ty:"sec"
   }));
   return lecs.concat(secs).sort((a,b)=>a.s-b.s);
 };
 
 function selectNextScheduledDay(){
   for(let o=0;o<7;o++){
-    const di=(todayIdx+o)%7;
-    if(dayItems(di,sec).length){sel=di;return}
+    const di=(todayIdx+o)%7,w=weekOf(o);
+    if(dayItems(di,sec).some(c=>w===0||c.w===0||c.w===w)){sel=di;return}
   }
 }
 
-// إنشاء قائمة اختيار السكاشن من 1 إلى 14
 for(let k=1;k<=SEC_COUNT;k++){
   const option=document.createElement("option");
   option.value=k;
@@ -403,8 +384,8 @@ daySelect.onchange=()=>{sel=+daySelect.value;render()};
 
 function nextBanner(){
   for(let o=0;o<7;o++){
-    const di=(todayIdx+o)%7;
-    const c=dayItems(di,sec).filter(c=>(week===0||c.w===0||c.w===week)&&(o>0||c.s*60>nowMin))[0];
+    const di=(todayIdx+o)%7,w=weekOf(o);
+    const c=dayItems(di,sec).filter(c=>(w===0||c.w===0||c.w===w)&&(o>0||c.s*60>nowMin))[0];
     if(c)return `${icon("arrow")} الحصة القادمة لسكشن ${sec}: <b>${c.t}</b> (${c.ty==="lec"?"محاضرة":"سكشن"}) — ${o===0?"اليوم":DN[di]} ${fmt(c.s)}`;
   }
   return "";
@@ -460,39 +441,26 @@ function createIcsCalendar(){
     "VERSION:2.0",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
-    "X-WR-CALNAME:جدول سكشن "+sec
+    "X-WR-CALNAME:جدول سكشن "+sec,
+    "X-WR-TIMEZONE:Africa/Cairo"
   ];
-  const stamp=new Date();
-  const dtstamp=stamp.toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z");
+  const dtstamp=new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z");
 
-  const lectures=LEC_ALL.filter(item=>item[6].includes(sec)).map(item=>({
-    day:item[0],
-    start:item[1],
-    end:item[2],
-    subject:N[item[3]],
-    instructor:item[4],
-    room:item[5],
-    weekType:0,
-    kind:"محاضرة"
+  const lectures=LEC_ALL.filter(item=>item[5].includes(sec)).map(item=>({
+    day:item[0],start:H(item[1]),end:H(item[1])+1,
+    subject:N[item[2]],instructor:"Dr. "+item[3],room:roomLabel(item[4]),weekType:0,kind:"محاضرة"
   }));
-  const sections=S_ALL.filter(item=>item[7].includes(sec)).map(item=>({
-    day:item[0],
-    start:item[1],
-    end:item[2],
-    subject:secSubjName(item[3]),
-    instructor:item[4].startsWith("Eng.")?item[4]:"م. "+item[4],
-    room:item[5],
-    weekType:item[6],
-    kind:"سكشن"
+  const sections=S_ALL.filter(item=>item[6].includes(sec)).map(item=>({
+    day:item[0],start:H(item[1]),end:H(item[1])+1,
+    subject:secSubjName(item[2]),instructor:taLabel(item[2],item[3]),room:item[4],weekType:item[5],kind:"سكشن"
   }));
 
   lectures.concat(sections).forEach((item,index)=>{
-    const startDate=getIcsStartDate(item.day,item.weekType);
-    const datePart=formatIcsDate(startDate);
+    const datePart=formatIcsDate(getIcsStartDate(item.day,item.weekType));
     const uid=`y1-sec${sec}-${index}-${item.day}-${item.start}-${item.end}@schedule.local`;
     const repeat=item.weekType===0
-      ?"RRULE:FREQ=WEEKLY;INTERVAL=1"
-      :"RRULE:FREQ=WEEKLY;INTERVAL=2";
+      ?`RRULE:FREQ=WEEKLY;COUNT=${SEM_WEEKS}`
+      :`RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=${item.weekType===1?Math.ceil(SEM_WEEKS/2):Math.floor(SEM_WEEKS/2)}`;
 
     lines.push("BEGIN:VEVENT");
     lines.push("UID:"+uid);
@@ -502,7 +470,7 @@ function createIcsCalendar(){
     lines.push(repeat);
     lines.push("SUMMARY:"+escapeIcsText(item.subject+" - "+item.kind+" "+sec));
     lines.push("LOCATION:"+escapeIcsText(item.room));
-    lines.push("DESCRIPTION:"+escapeIcsText("الدكتور: "+item.instructor+"\\nالسكشن: "+sec+"\\nالنوع: "+item.kind+(item.weekType===1?"\\nالأسبوع: 1":item.weekType===2?"\\nالأسبوع: 2":"")));
+    lines.push("DESCRIPTION:"+escapeIcsText("المدرس: "+item.instructor+"\nالسكشن: "+sec+"\nالنوع: "+item.kind+(item.weekType?"\nالأسبوع: "+item.weekType:"")));
     lines.push("BEGIN:VALARM");
     lines.push("TRIGGER:-PT15M");
     lines.push("ACTION:DISPLAY");
@@ -516,8 +484,7 @@ function createIcsCalendar(){
 }
 
 function downloadSectionCalendar(){
-  const calendar=createIcsCalendar();
-  const blob=new Blob(["\ufeff"+calendar],{type:"text/calendar;charset=utf-8"});
+  const blob=new Blob([createIcsCalendar()],{type:"text/calendar;charset=utf-8"});
   const url=URL.createObjectURL(blob);
   const link=document.createElement("a");
   link.href=url;
@@ -543,7 +510,7 @@ function render(){
       el.style.animationDelay=k*70+"ms";
       el.innerHTML=`<h3>${s[0]}</h3>
       <div class="row"><b><span class="icon-label">${icon("teacher")} أستاذ المادة:</span></b><span class="pill">${s[1]}</span></div>
-      <div class="row"><b><span class="icon-label">${icon("laptop")} المعيدين:</span></b>${s[2].length?s[2].map(x=>`<span class="pill">${x.startsWith("Eng.")?x:"م. "+x}</span>`).join(""):'<span style="color:var(--mut)">محاضرة نظري فقط</span>'}</div>
+      <div class="row"><b><span class="icon-label">${icon("laptop")} المعيدين:</span></b>${s[2].length?s[2].map(x=>`<span class="pill">${x}</span>`).join(""):'<span style="color:var(--mut)">محاضرة نظري فقط</span>'}</div>
       <div class="row"><b><span class="icon-label">${icon("clock")} موعد المحاضرة:</span></b><span class="pill">${s[3]}</span></div>`;
       list.appendChild(el);
     });
@@ -561,8 +528,7 @@ function render(){
     option.textContent=`${DN[k]} — ${status}`;
   });
 
-  const rawItems=dayItems(sel,sec);
-  const items=rawItems
+  const items=dayItems(sel,sec)
     .filter(c=>filter==="all"||(filter==="lec")===(c.ty==="lec"))
     .filter(c=>week===0||c.w===0||c.w===week);
 
@@ -615,17 +581,17 @@ document.querySelectorAll(".views button").forEach(b=>b.onclick=()=>{
 $("calendar").onclick=downloadSectionCalendar;
 
 $("theme").onclick=()=>{
-  const r=document.documentElement;
-  const dark=r.dataset.theme!=="dark";
-  r.dataset.theme=dark?"dark":"light";
+  const root=document.documentElement;
+  const dark=root.dataset.theme!=="dark";
+  root.dataset.theme=dark?"dark":"light";
   $("theme").setAttribute("aria-pressed",String(dark));
-  const icon=$("theme").querySelector(".icon");
-  icon.classList.toggle("icon-moon",!dark);
-  icon.classList.toggle("icon-sun",dark);
-  icon.querySelector("use").setAttribute("href",dark?"#icon-sun":"#icon-moon");
+  const ic=$("theme").querySelector(".icon");
+  ic.classList.toggle("icon-moon",!dark);
+  ic.classList.toggle("icon-sun",dark);
+  ic.querySelector("use").setAttribute("href",dark?"#icon-sun":"#icon-moon");
 };
 
-// دعم تثبيت التطبيق (PWA) تلقائياً بلوجو سايبر سكيورتي يحمل اختصار MB
+// دعم تثبيت التطبيق (PWA)
 let deferredInstallPrompt=null;
 const installBtn=$("install-app");
 
@@ -656,10 +622,7 @@ function setupFallbackManifest(){
     if(!res.ok)throw new Error("manifest not found");
     return res.json();
   }).then(manifest=>{
-    const hasIcons=Array.isArray(manifest.icons)&&manifest.icons.length>0;
-    if(!hasIcons){
-      throw new Error("manifest missing icons");
-    }
+    if(!(Array.isArray(manifest.icons)&&manifest.icons.length>0))throw new Error("manifest missing icons");
   }).catch(()=>{
     const blob=new Blob([JSON.stringify(manifestData)],{type:"application/manifest+json"});
     manifestLink.href=URL.createObjectURL(blob);
@@ -689,10 +652,8 @@ window.addEventListener("appinstalled",()=>{
   if(installBtn)installBtn.hidden=true;
 });
 
-// تحديد اليوم والأسبوع تلقائياً
 syncAutoWeek(now);
 selectNextScheduledDay();
-
 render();
 
 function updateClock(){
@@ -712,37 +673,12 @@ document.addEventListener("visibilitychange",()=>{
   if(!document.hidden)updateClock();
 });
 
+// الـ Service Worker لازم يكون ملف حقيقي (sw.js) جنب الصفحة — المتصفح بيرفض blob: URL
 if("serviceWorker" in navigator&&location.protocol!=="file:"){
   window.addEventListener("load",()=>{
-    const swCode=`
-      const CACHE_NAME="schedule-y1-v2";
-      self.addEventListener("install",event=>{
-        self.skipWaiting();
-      });
-      self.addEventListener("activate",event=>{
-        event.waitUntil(
-          caches.keys().then(keys=>Promise.all(
-            keys.filter(k=>k!==CACHE_NAME).map(k=>caches.delete(k))
-          ))
-        );
-        self.clients.claim();
-      });
-      self.addEventListener("fetch",event=>{
-        if(event.request.method!=="GET")return;
-        event.respondWith(
-          fetch(event.request).then(res=>{
-            const clone=res.clone();
-            caches.open(CACHE_NAME).then(c=>c.put(event.request,clone)).catch(()=>{});
-            return res;
-          }).catch(()=>caches.match(event.request))
-        );
-      });
-    `;
-    const swBlob=new Blob([swCode],{type:"application/javascript"});
-    const swUrl=URL.createObjectURL(swBlob);
-    navigator.serviceWorker.register(swUrl).catch(error=>{
-      console.error("Service worker registration failed:",error);
-    });
+    fetch("./sw.js",{method:"HEAD"})
+      .then(res=>{if(res.ok)return navigator.serviceWorker.register("./sw.js")})
+      .catch(()=>{});
   });
 }
 </script>
