@@ -1,0 +1,14 @@
+{
+  "name": "Mohamed BonDok - جدول السنة الأولى",
+  "short_name": "Mohamed BonDok",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#090d19",
+  "theme_color": "#090d19",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [
+    { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
